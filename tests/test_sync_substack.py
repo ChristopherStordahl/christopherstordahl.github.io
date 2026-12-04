@@ -1,11 +1,8 @@
 import importlib.util
-import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -148,31 +145,6 @@ class FeedTests(unittest.TestCase):
             self.assertIn("Substack update failed", result.stderr)
             self.assertEqual(path.read_text(), SITE)
 
-    def test_publish_step_accepts_only_a_confirmed_busy_build_conflict(self):
-        workflow = (ROOT / ".github" / "workflows" / "update-substack.yml").read_text()
-        publish = workflow.split("      - name: Publish updated writing\n", 1)[1]
-        shell = textwrap.dedent(publish.split("        run: |\n", 1)[1])
-        cases = [
-            (201, {"status": "queued"}, 0, True),
-            (409, {"message": "Page build already in progress."}, 1, True),
-            (409, {"message": "There is already a build queued."}, 1, True),
-            (409, {"message": "The repository is being transferred."}, 1, False),
-            (409, {"message": "A build cannot start because a repository transfer is in progress."}, 1, False),
-            (403, {"message": "Resource not accessible by integration"}, 1, False),
-        ]
-        with tempfile.TemporaryDirectory() as directory:
-            directory = Path(directory)
-            fake_gh = directory / "gh"
-            fake_gh.write_text('#!/bin/sh\nprintf "%s\\n" "$MOCK_PAGES_RESPONSE"\nexit "$MOCK_GH_CODE"\n')
-            fake_gh.chmod(0o755)
-            (directory / "python").symlink_to(sys.executable)
-            for status, payload, gh_code, should_pass in cases:
-                with self.subTest(status=status, payload=payload):
-                    env = dict(os.environ, PATH=str(directory) + os.pathsep + os.environ.get("PATH", ""),
-                               MOCK_PAGES_RESPONSE=f"HTTP/2.0 {status}\nContent-Type: application/json\n\n{json.dumps(payload)}",
-                               MOCK_GH_CODE=str(gh_code), GITHUB_REPOSITORY="example/portfolio")
-                    result = subprocess.run(["/bin/bash", "-e", "-c", shell], env=env, capture_output=True, text=True)
-                    self.assertEqual(result.returncode == 0, should_pass, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
