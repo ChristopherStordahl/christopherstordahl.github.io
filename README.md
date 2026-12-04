@@ -103,7 +103,7 @@ In Terminal, enter the portfolio folder as described in the preview steps. Repla
 
 ```sh
 git init
-git add index.html styles.css script.js assets .nojekyll README.md
+git add index.html styles.css script.js assets .nojekyll README.md scripts .github tests
 git commit -m "Add Christopher Stordahl portfolio"
 git branch -M main
 git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
@@ -115,7 +115,7 @@ Git may ask you to sign in or configure your author name and email. Once the pus
 To publish later changes from the same local repository:
 
 ```sh
-git add index.html styles.css script.js assets .nojekyll README.md
+git add index.html styles.css script.js assets .nojekyll README.md scripts .github tests
 git commit -m "Update portfolio content"
 git push
 ```
@@ -131,3 +131,14 @@ git push
 - **A document link is broken:** Check that its file is included in `assets` and that the path in `index.html` matches the filename.
 
 Deployment instructions were checked against GitHub's official documentation on 26 October 2026.
+
+
+## Substack writing
+
+The Writing section features up to three recent posts from [Chris-isms](https://christopherstordahl.substack.com/), with links to read and subscribe on Substack. The cards are part of the page itself, so they remain readable without JavaScript.
+
+The **Update Substack writing** workflow checks the public RSS feed every six hours. When posts change, it updates the marked block in `index.html`, commits the change, and requests a GitHub Pages build. It uses GitHub's own workflow token; no Substack credentials or third-party feed service are needed. Feed failures leave the last successful selection in place.
+
+To refresh manually, open **Actions → Update Substack writing → Run workflow**. GitHub may delay scheduled runs and disables schedules in public repositories after 60 days without repository activity. Re-enable the workflow in Actions if that happens.
+
+For a local refresh, run `python3 scripts/sync-substack.py` from the portfolio folder. Keep the `SUBSTACK_POSTS_START` and `SUBSTACK_POSTS_END` comments when editing the Writing section, and retain the `scripts/` and `.github/workflows/` folders when copying the site.

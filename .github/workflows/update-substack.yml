@@ -1,0 +1,86 @@
+name: Update Substack writing
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/sync-substack.py
+      - .github/workflows/update-substack.yml
+      - tests/test_sync_substack.py
+      - tests/fixtures/substack-feed.xml
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: substack-writing
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check the feed updater
+        run: python -m unittest discover -s tests -v
+      - name: Refresh writing from RSS
+        run: python scripts/sync-substack.py
+      - name: Save changed cards
+        id: commit
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- index.html
+          git commit -m "Update recent Substack writing"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Publish updated writing
+        if: steps.commit.outputs.changed == 'true' || github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if response=$(gh api --include --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" 2>&1); then
+            echo "Requested a GitHub Pages build."
+          elif PAGES_RESPONSE="$response" python - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          response = os.environ["PAGES_RESPONSE"]
+          conflict = re.search(r"^HTTP/[\d.]+\s+409\b", response, re.MULTILINE)
+          try:
+              body = re.split(r"\r?\n\r?\n", response, maxsplit=1)[1]
+              payload, _ = json.JSONDecoder().raw_decode(body.lstrip())
+              message = payload.get("message", "").strip()
+          except (IndexError, ValueError, AttributeError):
+              sys.exit(1)
+          queued_build = re.fullmatch(
+              r"(?:there is already a |a |the requested |the |another )?"
+              r"(?:github pages |pages |page )?build (?:is )?(?:already )?"
+              r"(?:in progress|queued)[.!]?(?: (?:please )?try again later[.!]?)?",
+              message, re.IGNORECASE,
+          )
+          sys.exit(0 if conflict and queued_build else 1)
+          PY
+          then
+            echo "GitHub reports that a Pages build is already queued or in progress."
+          else
+            printf '%s\n' "$response" >&2
+            exit 1
+          fi
