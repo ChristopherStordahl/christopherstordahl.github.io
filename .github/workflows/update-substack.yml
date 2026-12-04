@@ -35,7 +35,31 @@ jobs:
       - name: Check the feed updater
         run: python -m unittest discover -s tests -v
       - name: Refresh writing from RSS
-        run: python scripts/sync-substack.py
+        run: |
+          feed="$RUNNER_TEMP/substack-feed.xml"
+          headers="$RUNNER_TEMP/substack-headers.txt"
+          if ! curl --fail --silent --show-error --location \
+            --proto '=https' --proto-redir '=https' \
+            --connect-timeout 10 --max-time 30 --max-filesize 5242880 \
+            --user-agent 'ChristopherStordahlPortfolio/1.0 (+https://christopherstordahl.github.io/)' \
+            --header 'Accept: application/rss+xml, application/xml;q=0.9' \
+            --dump-header "$headers" --output "$feed" \
+            'https://christopherstordahl.substack.com/feed'; then
+            python - "$headers" "$feed" <<'PY'
+          from pathlib import Path
+          import sys
+          headers = Path(sys.argv[1])
+          body = Path(sys.argv[2])
+          if headers.exists():
+              for line in headers.read_text(errors="replace").splitlines():
+                  if line.lower().startswith(("http/", "content-type:", "cf-mitigated:", "retry-after:")):
+                      print(line)
+          if body.exists():
+              print(body.read_text(errors="replace")[:600])
+          PY
+            exit 1
+          fi
+          python scripts/sync-substack.py --feed-file "$feed"
       - name: Save changed cards
         id: commit
         run: |
